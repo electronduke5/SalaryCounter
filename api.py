@@ -140,6 +140,23 @@ class NotificationSettingsUpdate(BaseModel):
 # App lifespan: run bot + API in same process
 # ---------------------------------------------------------------------------
 
+async def _run_bot_forever(salary_bot) -> None:
+    """Keep bot polling alive: if start_bot() fails or returns (e.g. DNS is
+    not ready right after a reboot and aiogram gives up), retry with backoff
+    instead of silently leaving the API running without a bot."""
+    delay = 5
+    while True:
+        try:
+            await salary_bot.start_bot(handle_signals=False)
+            logger.warning("Bot polling exited, restarting in %ss", delay)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.error("Bot polling crashed: %s; restarting in %ss", e, delay)
+        await asyncio.sleep(delay)
+        delay = min(delay * 2, 300)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     bot_task = None
@@ -150,7 +167,7 @@ async def lifespan(app: FastAPI):
             salary_bot = SalaryBot(BOT_TOKEN)
             # Inject shared data_manager so bot and API share the same data
             salary_bot.data_manager = data_manager
-            bot_task = asyncio.create_task(salary_bot.start_bot())
+            bot_task = asyncio.create_task(_run_bot_forever(salary_bot))
             logger.info("Bot polling started")
 
             if os.getenv("SCHEDULER_ENABLED", "1") == "1":

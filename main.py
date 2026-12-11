@@ -2056,8 +2056,9 @@ class SalaryBot:
             await callback.message.edit_text(content, reply_markup=keyboard)
             await callback.answer()
 
-    async def start_bot(self):
-        """Запуск бота"""
+    async def start_bot(self, handle_signals: bool = True):
+        """Запуск бота. handle_signals=False when embedded in uvicorn (api.py),
+        so uvicorn keeps SIGTERM handling and shuts down cleanly."""
         print("🤖 Бот запущен!")
 
         if WEBAPP_URL:
@@ -2072,7 +2073,7 @@ class SalaryBot:
             except Exception as e:
                 logger.warning(f"Failed to set menu button: {e}")
 
-        await self.dp.start_polling(self.bot)
+        await self.dp.start_polling(self.bot, handle_signals=handle_signals)
 
 
 async def main():
